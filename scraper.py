@@ -251,14 +251,14 @@ async def call_async_scraper(func):
 
 
 def _resolve_max_concurrency(max_concurrency=None) -> int:
-    """Resolve async scraper concurrency from arg or SCRAPER_MAX_CONCURRENCY (default 5, clamped 1..10)."""
+    """Resolve async scraper concurrency from arg or SCRAPER_MAX_CONCURRENCY (default 3, clamped 1..10)."""
     if max_concurrency is not None:
         return max(1, int(max_concurrency))
-    raw = os.getenv("SCRAPER_MAX_CONCURRENCY", "5")
+    raw = os.getenv("SCRAPER_MAX_CONCURRENCY", "3")
     try:
         value = int(raw)
     except (TypeError, ValueError):
-        value = 5
+        value = 3
     return max(1, min(10, value))
 
 
