@@ -158,21 +158,7 @@ def resolve_cdn_url_from_detail(source_url: str, writer_emp_map: dict) -> str | 
             except Exception:
                 pass
 
-    # 2순위: writer_emp_map으로 CDN URL 구성 + probing
-    if writer_name and writer_name in writer_emp_map:
-        emp_id = writer_emp_map[writer_name]
-        # LS_detail과 동일한 날짜 추출 시도: article URL에서 seq 파라미터 찾기
-        # 실패하면 최근 seq로 probing
-        for seq_offset in range(500):
-            seq = 1000 + seq_offset  # 충분히 큰 범위
-            try_url = f"{LS_MSG_PREFIX}20260623_{emp_id}_{seq}.pdf"
-            try:
-                r = requests.head(try_url, headers=HEADERS, verify=False, timeout=5)
-                if r.status_code == 200:
-                    return try_url
-            except Exception:
-                continue
-
+    # 2순위: 기존 하드코딩(20260623) + 500회 순차 HEAD 루프는 영구 미스·지연 원인이므로 제거됨
     return None
 
 

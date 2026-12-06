@@ -178,7 +178,7 @@ async def test_ls_fallback_reloads_latest_db_sequence_for_same_writer(monkeypatc
 
     latest_sequences = iter((935, 936))
     monkeypatch.setattr("models.db_factory.get_db", lambda: FakeDb(next(latest_sequences)))
-    monkeypatch.setattr(LS_0.requests, "get", lambda *_args, **_kwargs: FakeResponse())
+    monkeypatch.setattr(LS_0.requests, "head", lambda *_args, **_kwargs: FakeResponse())
 
     def fake_verify(url, expected_title, *_args):
         sequence = url.rsplit("_", 1)[-1].removesuffix(".pdf")

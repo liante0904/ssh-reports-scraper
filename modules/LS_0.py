@@ -345,8 +345,12 @@ def clean_url(url):
 
 
 async def fetch(session: ClientSession, url: str, headers: dict) -> str:
-    global USE_WARP_ONLY
+    global USE_WARP_ONLY, WARP_UNAVAILABLE
     loop = asyncio.get_event_loop()
+
+    if WARP_UNAVAILABLE:
+        logger.warning(f"WARP 불가 상태로 LS 상세 요청 생략: {url}")
+        return None
 
     # 1차 시도: 직접 접속. 짧게 2회 확인한 뒤 WARP 경로로 전환한다.
     if not USE_WARP_ONLY:
@@ -378,6 +382,7 @@ async def fetch(session: ClientSession, url: str, headers: dict) -> str:
             if attempt < LS_WARP_RETRIES:
                 await asyncio.sleep(3 * attempt)
             else:
+                WARP_UNAVAILABLE = True
                 logger.error(f"LS WARP 상세 요청 최종 실패 (시도 {attempt}/{LS_WARP_RETRIES}): {url} ({e})")
                 return None
 
@@ -483,6 +488,20 @@ async def process_article(
                 failure_reasons = {}
                 for direct_url in candidate_urls:
                     try:
+                        # 빠른 HEAD 선필터링: 명백한 404/403은 본문 다운로드(GET) 생략 (405는 GET 폴백)
+                        try:
+                            head_resp = await asyncio.to_thread(
+                                lambda u=direct_url: requests.head(
+                                    u, headers=headers, proxies=PROXIES, verify=False, timeout=8
+                                )
+                            )
+                            if head_resp.status_code not in (200, 405):
+                                reason = f"head_status_{head_resp.status_code}"
+                                failure_reasons[reason] = failure_reasons.get(reason, 0) + 1
+                                continue
+                        except Exception:
+                            pass
+
                         verification = await asyncio.to_thread(
                             verify_ls_pdf_candidate,
                             direct_url,
@@ -870,10 +889,10 @@ async def reconstruct_msg_url_from_db(
             async with sem:
                 try:
                     resp = await asyncio.to_thread(
-                        lambda: requests.get(url, headers=headers, proxies=PROXIES,
-                                            verify=False, timeout=10)
+                        lambda: requests.head(url, headers=headers, proxies=PROXIES,
+                                              verify=False, timeout=10)
                     )
-                    if resp.status_code != 200:
+                    if resp.status_code not in (200, 405):
                         return None
                     verification = await asyncio.to_thread(
                         verify_ls_pdf_candidate,
