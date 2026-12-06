@@ -10,10 +10,17 @@ def scrape_miraeasset(cfg: dict) -> list[dict]:
     requests.packages.urllib3.disable_warnings()
     result = []
     parse_errors = 0
+    headers = cfg.get("headers") or {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/124.0.0.0 Safari/537.36"
+        )
+    }
     for idx, url in enumerate(cfg.get("urls",[cfg.get("url","")])):
         if not url: continue
         try:
-            resp = requests.get(url, timeout=30, verify=False)
+            resp = requests.get(url, headers=headers, timeout=30, verify=False)
             resp.raise_for_status()
         except Exception as exc:
             print(f"[miraeasset] request failed board={idx} {type(exc).__name__}: {exc}", file=sys.stderr)
