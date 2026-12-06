@@ -197,3 +197,28 @@ async def test_ls_fallback_reloads_latest_db_sequence_for_same_writer(monkeypatc
 
     assert first_url.endswith("_936.pdf")
     assert second_url.endswith("_937.pdf")
+
+
+@pytest.mark.asyncio
+async def test_ls_fetch_sets_warp_unavailable_circuit_breaker_and_skips_subsequent_calls(monkeypatch):
+    calls = []
+
+    def always_fail(url, **kwargs):
+        calls.append((url, bool(kwargs.get("proxies"))))
+        raise RuntimeError("connection timeout")
+
+    monkeypatch.setattr(LS_0, "USE_WARP_ONLY", False)
+    monkeypatch.setattr(LS_0, "WARP_UNAVAILABLE", False)
+    monkeypatch.setattr(LS_0, "LS_DIRECT_RETRIES", 1)
+    monkeypatch.setattr(LS_0, "LS_WARP_RETRIES", 1)
+    monkeypatch.setattr(LS_0.requests, "get", always_fail)
+
+    first = await LS_0.fetch(None, "https://www.ls-sec.co.kr/detail/1", headers={})
+    assert first is None
+    assert LS_0.USE_WARP_ONLY is True
+    assert LS_0.WARP_UNAVAILABLE is True
+    assert len(calls) == 2  # 1 direct + 1 warp
+
+    second = await LS_0.fetch(None, "https://www.ls-sec.co.kr/detail/2", headers={})
+    assert second is None
+    assert len(calls) == 2  # circuit breaker skips all further requests
