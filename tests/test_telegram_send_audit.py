@@ -45,13 +45,11 @@ class TestMarkReportsSentSafety:
         ]
         manager.mark_reports_sent(rows)
 
-        assert len(calls) == 2
-        # report_id=100: must use report_id only
-        assert "report_id = %s" in calls[0][0]
+        assert len(calls) == 1
+        # must batch by report_id only without telegram_url
+        assert "report_id = ANY(%s)" in calls[0][0]
         assert "telegram_url" not in calls[0][0]
-        # report_id=200: same
-        assert "report_id = %s" in calls[1][0]
-        assert "telegram_url" not in calls[1][0]
+        assert calls[0][1] == ([100, 200],)
 
     def test_match_by_url_includes_or_condition(self):
         """match_by_url=True: report_id OR telegram_url 매칭."""

@@ -163,7 +163,45 @@ def test_mark_reports_sent_marks_is_sent_and_legacy_main_channel_flag():
     assert len(calls) == 1
     assert "SET telegram_sent = true" in calls[0][0]
     assert "main_ch_send_yn" not in calls[0][0]  # legacy column must NOT appear in UPDATE
-    assert calls[0][1] == (1,)  # default: report_id only, not match_by_url
+    assert calls[0][1] == ([1],)  # default: report_id only, not match_by_url
+
+
+def test_mark_reports_sent_batches_multiple_rows_and_optional_urls():
+    from models.SecReportsManager import SecReportsManager
+
+    calls = []
+    manager = object.__new__(SecReportsManager)
+    manager.table_name = "tbl_sec_reports"
+    manager._execute = lambda sql, params: calls.append((sql, params))
+
+    manager.mark_reports_sent(
+        [
+            {"report_id": 10, "telegram_url": "https://example.test/a.pdf"},
+            {"report_id": 20, "telegram_url": "https://example.test/b.pdf"},
+        ],
+        match_by_url=True,
+    )
+
+    assert len(calls) == 1
+    assert "WHERE report_id = ANY(%s) OR telegram_url = ANY(%s)" in calls[0][0]
+    assert calls[0][1] == ([10, 20], ["https://example.test/a.pdf", "https://example.test/b.pdf"])
+
+
+def test_update_keyword_send_user_batches_insert():
+    from models.SecReportsManager import SecReportsManager
+
+    calls = []
+    manager = object.__new__(SecReportsManager)
+    manager.table_name = "tbl_sec_reports"
+    manager._fetchall = lambda sql, params: [{"report_id": 101}, {"report_id": 102}]
+    manager._execute = lambda sql, params: calls.append((sql, params)) or {"affected_rows": 2}
+
+    result = manager.update_keyword_send_user("2026-12-04", "반도체", "user-1")
+
+    assert result == {"affected_rows": 2}
+    assert len(calls) == 1
+    assert "unnest(%s::bigint[])" in calls[0][0]
+    assert calls[0][1] == ("user-1", "반도체", [101, 102])
 
 
 def test_save_article_text_only_fills_an_empty_field():
