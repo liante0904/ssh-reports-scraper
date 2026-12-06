@@ -488,14 +488,14 @@ async def process_article(
                 failure_reasons = {}
                 for direct_url in candidate_urls:
                     try:
-                        # 빠른 HEAD 선필터링: 명백한 404/403은 본문 다운로드(GET) 생략 (405는 GET 폴백)
+                        # 빠른 HEAD 선필터링: 명백한 404/410만 본문 다운로드(GET) 생략 (403/405 등은 GET 폴백)
                         try:
                             head_resp = await asyncio.to_thread(
                                 lambda u=direct_url: requests.head(
                                     u, headers=headers, proxies=PROXIES, verify=False, timeout=8
                                 )
                             )
-                            if head_resp.status_code not in (200, 405):
+                            if head_resp.status_code in (404, 410):
                                 reason = f"head_status_{head_resp.status_code}"
                                 failure_reasons[reason] = failure_reasons.get(reason, 0) + 1
                                 continue
@@ -892,7 +892,7 @@ async def reconstruct_msg_url_from_db(
                         lambda: requests.head(url, headers=headers, proxies=PROXIES,
                                               verify=False, timeout=10)
                     )
-                    if resp.status_code not in (200, 405):
+                    if resp.status_code in (404, 410):
                         return None
                     verification = await asyncio.to_thread(
                         verify_ls_pdf_candidate,
