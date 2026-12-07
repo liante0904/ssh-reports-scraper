@@ -21,8 +21,19 @@ class _Response:
         return None
 
 
+class _Session:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+    def post(self, *args, **kwargs):
+        return _Response()
+
+
 def test_scrape_daol_defaults_canonical_firm_fields(monkeypatch):
-    monkeypatch.setattr("scrapers.daol_core.requests.post", lambda *args, **kwargs: _Response())
+    monkeypatch.setattr("scrapers.daol_core.create_session", lambda *args, **kwargs: _Session())
 
     rows = scrape_daol({
         "url": "https://daol.example.test/list?rGubun=1",

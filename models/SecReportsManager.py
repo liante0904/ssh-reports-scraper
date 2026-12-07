@@ -174,25 +174,32 @@ class SecReportsManager(LibrarySecReportsManager):
         모든 발송 상태는 telegram_sent 단일 컬럼으로 관리한다.
         select_reports_ready_for_telegram, _broadcast_ga_reports 모두 telegram_sent만 체크.
         """
-        for row in fetched_rows or []:
-            if match_by_url and row.get("telegram_url"):
+        rows = list(fetched_rows or [])
+        if not rows:
+            return {"status": "success"}
+
+        report_ids = [row["report_id"] for row in rows]
+        if match_by_url:
+            urls = [row["telegram_url"] for row in rows if row.get("telegram_url")]
+            if urls:
                 self._execute(
                     f"""
                     UPDATE {self.table_name}
                     SET telegram_sent = true
-                    WHERE report_id = %s OR telegram_url = %s
+                    WHERE report_id = ANY(%s) OR telegram_url = ANY(%s)
                     """,
-                    (row["report_id"], row["telegram_url"]),
+                    (report_ids, urls),
                 )
-            else:
-                self._execute(
-                    f"""
-                    UPDATE {self.table_name}
-                    SET telegram_sent = true
-                    WHERE report_id = %s
-                    """,
-                    (row["report_id"],),
-                )
+                return {"status": "success"}
+
+        self._execute(
+            f"""
+            UPDATE {self.table_name}
+            SET telegram_sent = true
+            WHERE report_id = ANY(%s)
+            """,
+            (report_ids,),
+        )
         return {"status": "success"}
 
     def save_article_text_if_empty(self, report_unique_key: str, article_text: str) -> int:
@@ -334,16 +341,18 @@ class SecReportsManager(LibrarySecReportsManager):
         keyword_param = f"%{keyword}%"
         reports = self._fetchall(fetch_sql, (user_id, keyword_param, keyword_param, date))
 
+        report_ids = [report["report_id"] for report in reports]
         inserted_count = 0
-        for report in reports:
+        if report_ids:
             insert_sql = """
                 INSERT INTO tbl_report_send_history (report_id, user_id, keyword)
-                VALUES (%s, %s, %s)
+                SELECT rid, %s, %s
+                FROM unnest(%s::bigint[]) AS rid
                 ON CONFLICT (report_id, user_id) DO NOTHING
             """
-            result = self._execute(insert_sql, (report["report_id"], user_id, keyword))
+            result = self._execute(insert_sql, (user_id, keyword, report_ids))
             if result["affected_rows"] > 0:
-                inserted_count += result["affected_rows"]
+                inserted_count = result["affected_rows"]
 
         if inserted_count > 0:
             logger.info(f"[SSH-LIBRARY] tbl_report_send_history: {inserted_count} rows inserted for user {user_id}.")

@@ -250,9 +250,22 @@ async def call_async_scraper(func):
         return name, None, f"Async Scraper Error ({name}): {e}"
 
 
-async def run_async_scrapers(async_scraper_funcs, scraped_reports, max_concurrency=3):
-    logger.info(f"Launching {len(async_scraper_funcs)} async scrapers (max concurrency: {max_concurrency})...")
-    sem = asyncio.Semaphore(max_concurrency)
+def _resolve_max_concurrency(max_concurrency=None) -> int:
+    """Resolve async scraper concurrency from arg or SCRAPER_MAX_CONCURRENCY (default 3, clamped 1..10)."""
+    if max_concurrency is not None:
+        return max(1, int(max_concurrency))
+    raw = os.getenv("SCRAPER_MAX_CONCURRENCY", "3")
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        value = 3
+    return max(1, min(10, value))
+
+
+async def run_async_scrapers(async_scraper_funcs, scraped_reports, max_concurrency=None):
+    resolved_concurrency = _resolve_max_concurrency(max_concurrency)
+    logger.info(f"Launching {len(async_scraper_funcs)} async scrapers (max concurrency: {resolved_concurrency})...")
+    sem = asyncio.Semaphore(resolved_concurrency)
     
     async def sem_call(scraper_func):
         async with sem:
