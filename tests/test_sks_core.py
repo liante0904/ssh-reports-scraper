@@ -36,3 +36,31 @@ def test_extract_report_date_falls_back_to_pdf_filename():
 
 def test_extract_report_date_does_not_use_unrelated_digits():
     assert _extract_report_date({}, {}, "/Upload/Research/report_123456.pdf") == ""
+
+
+def test_scrape_sks_accepts_list_and_str_urls(monkeypatch):
+    class _Resp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "list": [
+                    {
+                        "RDATE": "20261207",
+                        "RSUBJECT": "SK 테스트 리포트",
+                        "RWRITER": "홍길동",
+                        "PDFPATH": "20261207_test.pdf",
+                    }
+                ]
+            }
+
+    monkeypatch.setattr(sks_core.requests, "post", lambda *args, **kwargs: _Resp())
+
+    rows_from_list = sks_core.scrape_sks(["https://www.sks.co.kr/test"])
+    rows_from_str = sks_core.scrape_sks("https://www.sks.co.kr/test")
+
+    assert len(rows_from_list) == 1
+    assert rows_from_list[0]["firm_nm"] == "SK증권"
+    assert rows_from_list[0]["report_date"] == "20261207"
+    assert len(rows_from_str) == 1
