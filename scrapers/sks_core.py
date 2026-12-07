@@ -40,6 +40,10 @@ def _extract_report_date(item, cfg, pdf_path):
     return _normalize_date(match.group(1)) if match else ""
 
 def scrape_sks(cfg: dict) -> list[dict]:
+    if isinstance(cfg, list):
+        cfg = {"urls": cfg}
+    elif isinstance(cfg, str):
+        cfg = {"url": cfg}
     requests.packages.urllib3.disable_warnings()
     result = []
     invalid_dates = 0
