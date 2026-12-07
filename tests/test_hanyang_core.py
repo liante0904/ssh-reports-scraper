@@ -26,8 +26,19 @@ class _Response:
         return None
 
 
+class _Session:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+    def get(self, *args, **kwargs):
+        return _Response()
+
+
 def test_scrape_hanyang_extracts_report_date_from_default_columns(monkeypatch):
-    monkeypatch.setattr("scrapers.hanyang_core.requests.get", lambda *args, **kwargs: _Response())
+    monkeypatch.setattr("scrapers.hanyang_core.create_session", lambda *args, **kwargs: _Session())
 
     rows = scrape_hanyang({"url": "https://www.hygood.co.kr/board/researchAnalyzeCompany/list"})
 
@@ -37,7 +48,7 @@ def test_scrape_hanyang_extracts_report_date_from_default_columns(monkeypatch):
 
 
 def test_scrape_hanyang_falls_back_when_configured_date_cell_is_wrong(monkeypatch):
-    monkeypatch.setattr("scrapers.hanyang_core.requests.get", lambda *args, **kwargs: _Response())
+    monkeypatch.setattr("scrapers.hanyang_core.create_session", lambda *args, **kwargs: _Session())
 
     rows = scrape_hanyang({
         "url": "https://www.hygood.co.kr/board/researchAnalyzeCompany/list",
