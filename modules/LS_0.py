@@ -345,7 +345,10 @@ def clean_url(url):
 
 
 async def fetch(session: ClientSession, url: str, headers: dict) -> str:
-    global USE_WARP_ONLY
+    global USE_WARP_ONLY, WARP_UNAVAILABLE
+    if WARP_UNAVAILABLE:
+        # 동일 실행 내에서 이미 LS WARP 접속 불가(outage)가 확인되었으면 중복 재시도를 건너뛴다.
+        return None
     loop = asyncio.get_event_loop()
 
     # 1차 시도: 직접 접속. 짧게 2회 확인한 뒤 WARP 경로로 전환한다.
@@ -379,6 +382,7 @@ async def fetch(session: ClientSession, url: str, headers: dict) -> str:
                 await asyncio.sleep(3 * attempt)
             else:
                 logger.error(f"LS WARP 상세 요청 최종 실패 (시도 {attempt}/{LS_WARP_RETRIES}): {url} ({e})")
+                WARP_UNAVAILABLE = True
                 return None
 
 async def process_article(
@@ -561,6 +565,10 @@ async def LS_detail(articles, firm_info=None, db=None):
         logger.error("Error: Invalid article format. Expected a dictionary or a list.")
         return []
 
+    if WARP_UNAVAILABLE:
+        logger.warning("[LS] LS WARP outage; skipping LS_detail for this run.")
+        return articles
+
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
@@ -573,6 +581,8 @@ async def LS_detail(articles, firm_info=None, db=None):
 
     async def sem_process_article(session, article):
         async with semaphore:
+            if WARP_UNAVAILABLE:
+                return
             await process_article(
                 session,
                 article,
@@ -911,11 +921,18 @@ async def reconstruct_msg_url_from_db(
 
 async def LS_enrich(db, records, firm_info, is_idle_time):
     """LS enrichment: msg URL 복구 + upload fallback + 유휴시간 backlog"""
+    if WARP_UNAVAILABLE:
+        logger.warning("[LS] LS WARP outage; skipping LS_enrich (including backlog) for this run.")
+        return
     update_records = await LS_detail(articles=records, firm_info=firm_info)
     tasks = [db.update_telegram_url(r['report_id'], r['telegram_url'], r.get('article_title'),
               pdf_file_url=r.get('pdf_file_url') or r['telegram_url']) for r in update_records if r.get('telegram_url')]
     if tasks:
         await asyncio.gather(*tasks)
+
+    if WARP_UNAVAILABLE:
+        logger.warning("[LS] LS WARP outage; skipping upload fallback and idle backlog for this run.")
+        return
 
     upload_fallback_prefix = f"{LS_PUBLIC_ORIGIN}/upload/"
 
@@ -938,7 +955,7 @@ async def LS_enrich(db, records, firm_info, is_idle_time):
             await asyncio.gather(*tasks)
             logger.success(f"[LS] upload/ fallback {len(tasks)}건 msg URL 재복구 완료")
 
-    if is_idle_time:
+    if is_idle_time and not WARP_UNAVAILABLE:
         backlog = db._fetchall('''
             SELECT report_id, article_title, writer, telegram_url,
                    report_date, report_unique_key
